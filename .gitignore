@@ -1,0 +1,21 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Secrets & local data (stored in Supabase in cloud mode)
+.streamlit/secrets.toml
+data/
+results/
+temp_ocr_uploads/
+*.tmp
+
+# Local Windows launcher artifacts
+*.exe
+*.lnk

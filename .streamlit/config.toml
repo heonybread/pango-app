@@ -1,0 +1,13 @@
+[server]
+enableCORS = false
+enableXsrfProtection = false
+enableStaticServing = true
+maxUploadSize = 25
+
+[theme]
+base = "light"
+primaryColor = "#0EA5B7"
+backgroundColor = "#F3FAFB"
+secondaryBackgroundColor = "#EBF6F8"
+textColor = "#0F2937"
+font = "sans serif"
