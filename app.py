@@ -3970,16 +3970,36 @@ elif menu == "단어 공부":
                     """, height=0)
 
                 meaning = item.get("meaning", "").strip()
-                meaning_display = f'<div style="font-size: 1.4rem; font-weight: 700; color: #15803d; margin-bottom: 10px;">뜻: {meaning}</div>' if meaning else ""
+                k_meaning = str(hint.get("korean_meaning", "") or "").strip()
+                primary_meaning = meaning or k_meaning
+                sub_meaning = ""
+                if k_meaning and primary_meaning and k_meaning != primary_meaning and k_meaning not in primary_meaning and primary_meaning not in k_meaning:
+                    sub_meaning = f'<div style="font-size: 1.05rem; font-weight: 600; color: #516B7A; margin-top: 4px;">{k_meaning}</div>'
 
-                st.markdown(f"""
-                    <div style="background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); padding: 25px; border-radius: 20px; text-align: center; border: 3px solid #bbf7d0; box-shadow: 0 4px 6px rgba(0,0,0,0.03); margin-bottom: 20px;">
-                        <div style="font-size: 4.5rem; margin-bottom: 5px;">{hint.get('emojis', '⭐')}</div>
-                        <div style="font-size: 1.8rem; font-weight: 800; color: #166534; margin-bottom: 5px;">{hint.get('korean_meaning', '')}</div>
-                        {meaning_display}
-                        <div style="font-size: 1.25rem; color: #15803d; font-style: italic; background-color: #f0fdf4; padding: 10px 15px; border-radius: 12px; border: 2px dashed #bbf7d0; display: inline-block; max-width: 90%;">📖 {normalized_example}</div>
-                    </div>
-                """, unsafe_allow_html=True)
+                import re as _re_study
+                import html as _html_study
+                safe_word = _html_study.escape(word)
+                safe_example = _html_study.escape(normalized_example)
+                highlighted_example = _re_study.sub(
+                    rf"\b({_re_study.escape(safe_word)}\w*)\b",
+                    r'<span style="color:#0B8496;font-weight:900;text-decoration:underline;text-underline-offset:4px;">\1</span>',
+                    safe_example,
+                    flags=_re_study.IGNORECASE,
+                )
+
+                meaning_block = (
+                    f'<div style="font-size: 1.48rem; font-weight: 800; color: #0B8496; margin-top: 8px;">{_html_study.escape(primary_meaning)}</div>{sub_meaning}'
+                    if primary_meaning else ""
+                )
+
+                st.markdown(
+                    f"""<div style="background: linear-gradient(135deg, #FFFFFF 0%, #E6F9FB 55%, #F3F0FF 100%); padding: 26px 22px; border-radius: 22px; text-align: center; border: 2.5px solid #B4ECF2; box-shadow: 0 8px 22px rgba(14, 165, 183, 0.10); margin-bottom: 16px;">
+  <div style="font-size: 3.1rem; font-weight: 900; color: #0F2937; letter-spacing: 0.4px; line-height: 1.15;">{safe_word}</div>
+  {meaning_block}
+  <div style="margin-top: 16px; font-size: 1.24rem; font-weight: 700; color: #1E293B; background: rgba(255,255,255,0.92); padding: 12px 18px; border-radius: 14px; border: 2px solid #CBEAF0; display: inline-block; max-width: 94%; line-height: 1.55;">{highlighted_example}</div>
+</div>""",
+                    unsafe_allow_html=True,
+                )
                 
                 col_t1, col_t2 = st.columns(2)
                 with col_t1:
@@ -3991,11 +4011,11 @@ elif menu == "단어 공부":
                         
                 st.markdown("<div style='margin-top: 15px;'></div>", unsafe_allow_html=True)
 
-                # 좌우로 나누어 스펠링 학습과 파닉스 학습을 한 화면에 렌더링!
+                # 좌우로 나누어 철자 팁과 파닉스 학습을 한 화면에 렌더링!
                 col_left, col_right = st.columns([1, 1], gap="medium")
                 
                 with col_left:
-                    st.markdown("#### 📝 1단계: 철자 공부 & 따라 쓰기")
+                    st.markdown("#### 📝 1단계: 철자 팁")
                     
                     spaced_word = " - ".join(list(word.upper()))
                     spelling_tip_html = ""
@@ -4009,26 +4029,6 @@ elif menu == "단어 공부":
 {spelling_tip_html}
 </div>"""
                     st.markdown(card_html, unsafe_allow_html=True)
-                    
-                    # 따라 쓰기 마법 연습장
-                    st.markdown("##### ✍️ 마법 연습장에 스펠링을 따라 써보세요!")
-                    import re
-                    clean_target = re.sub(r'[^a-zA-Z]', '', word).lower()
-                    write_input = st.text_input("여기에 단어를 입력해 봐요...", placeholder=f"예: {word}", key=f"study_write_{s_idx}")
-                    
-                    if write_input:
-                        clean_input = re.sub(r'[^a-zA-Z]', '', write_input).lower()
-                        if clean_input == clean_target:
-                            st.success("💖 대단해요! 완벽하게 따라 썼어요!")
-                            if word not in st.session_state.kids_studied_bonus_words:
-                                st.session_state.kids_studied_bonus_words.append(word)
-                                awarded, _ = db.add_coins(2, st.session_state.kids_study_date_val, word)
-                                st.toast("👏 스펠링 따라 쓰기 대성공! +2 코인!", icon="🪙")
-                                play_sound("https://www.soundjay.com/misc/sounds/bell-ringing-05.mp3")
-                                time.sleep(1)
-                                st.rerun()
-                        else:
-                            st.warning("⚠️ 스펠링을 다시 천천히 보고 따라 써보세요! 할 수 있어요! 💪")
                             
                 with col_right:
                     st.markdown("#### 🔤 2단계: 파닉스 소리 & 말하기")
