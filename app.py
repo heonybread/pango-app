@@ -1010,33 +1010,38 @@ st.markdown("""
         h2 {
             font-size: 1.2rem !important;
         }
-        header {
-            display: none !important;
+        /* 모바일/태블릿에서도 사이드바 열기 버튼이 있는 header를 유지 */
+        [data-testid="stHeader"] {
+            display: flex !important;
+            background: rgba(243, 250, 251, 0.88) !important;
         }
         [data-testid="stMainBlockContainer"],
         .main .block-container {
-            padding-top: 0.75rem !important;
+            padding-top: 2.4rem !important;
             padding-left: 22px !important;
             padding-right: 22px !important;
-            padding-bottom: 180px !important; /* Space for both fixed example and form */
+            padding-bottom: 48px !important;
             margin-bottom: 0rem !important;
             max-width: 100% !important;
         }
-        [data-testid="stForm"] {
-            position: fixed !important;
-            bottom: 0 !important;
-            left: 0 !important;
-            width: 100% !important;
-            background: white !important;
-            z-index: 1000 !important;
-            padding: 10px !important;
-            box-shadow: none !important; /* Remove individual shadow, use example's or none */
-            border: none !important;
-            border-top: 1px solid #eee !important;
-            margin-bottom: 0px !important;
+    }
+
+    @media (max-width: 600px) {
+        [data-testid="stMainBlockContainer"],
+        .main .block-container {
+            padding-top: 2.5rem !important;
+            padding-left: 10px !important;
+            padding-right: 10px !important;
+            padding-bottom: 40px !important;
         }
-        [data-testid="stForm"] div[data-testid="stVerticalBlock"] {
-            gap: 0.5rem !important;
+        h1 {
+            font-size: 1.5rem !important;
+            padding-bottom: 0.35rem !important;
+        }
+        div[role="radiogroup"] label {
+            padding: 8px 12px !important;
+            min-width: auto !important;
+            font-size: 0.88rem !important;
         }
     }
     
