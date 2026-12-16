@@ -4011,76 +4011,50 @@ elif menu == "단어 공부":
                         
                 st.markdown("<div style='margin-top: 15px;'></div>", unsafe_allow_html=True)
 
-                # 좌우로 나누어 철자 팁과 파닉스 학습을 한 화면에 렌더링!
-                col_left, col_right = st.columns([1, 1], gap="medium")
-                
-                with col_left:
-                    st.markdown("#### 📝 1단계: 철자 팁")
-                    
-                    spaced_word = " - ".join(list(word.upper()))
-                    spelling_tip_html = ""
-                    if hint.get("spelling_tip"):
-                        spelling_tip_html = f'<div style="margin-top: 10px; font-size: 1.05rem; color: #b45309; background-color: #fffbeb; padding: 15px; border-radius: 15px; border: 2px solid #fcd34d; text-align: left; line-height: 1.5; box-shadow: 0 4px 6px rgba(252,211,77,0.05);">{hint.get("spelling_tip")}</div>'
-                    
-                    card_html = f"""<div style="background-color: white; padding: 25px; border-radius: 20px; text-align: center; border: 3px solid #a5d6a7; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 20px;">
-<div style="font-size: 0.95rem; font-weight: bold; color: #2e7d32; margin-bottom: 10px;">🌟 알파벳 글자 조각 공부 카드</div>
-<div style="font-size: 2.2rem; font-weight: 900; letter-spacing: 4px; color: #1b5e20; background: #e8f5e9; padding: 12px 25px; border-radius: 15px; display: inline-block; border: 2px solid #c8e6c9; margin-bottom: 10px; font-family: 'Inter', sans-serif;">{spaced_word}</div>
-<br>
-{spelling_tip_html}
+                st.markdown("#### 🔤 파닉스 소리 & 말하기")
+
+                # 파닉스 소리 가이드 요약 카드
+                if hint.get("phonics_guide"):
+                    phonics_guide_html = f"""<div style="margin-bottom: 18px; font-size: 1.12rem; color: #1e3a8a; background-color: #eff6ff; padding: 20px 22px; border-radius: 18px; border: 2px solid #bfdbfe; text-align: left; line-height: 1.6; box-shadow: 0 4px 6px rgba(30,58,138,0.03);">
+  <h5 style="margin-top: 0; color: #2563eb; font-size: 1.15rem; font-weight: bold; margin-bottom: 8px;">🔊 자음과 모음의 결합 소리 가이드</h5>
+  {hint.get("phonics_guide")}
 </div>"""
-                    st.markdown(card_html, unsafe_allow_html=True)
-                            
-                with col_right:
-                    st.markdown("#### 🔤 2단계: 파닉스 소리 & 말하기")
-                    
-                    # 파닉스 소리 가이드 요약 카드를 전시
-                    phonics_guide_html = ""
-                    if hint.get("phonics_guide"):
-                        phonics_guide_html = f"""<div style="margin-bottom: 20px; font-size: 1.15rem; color: #1e3a8a; background-color: #eff6ff; padding: 25px; border-radius: 20px; border: 3px solid #bfdbfe; text-align: left; line-height: 1.6; box-shadow: 0 4px 6px rgba(30,58,138,0.03);">
-                            <h5 style="margin-top: 0; color: #2563eb; font-size: 1.2rem; font-weight: bold; margin-bottom: 10px;">🔊 자음과 모음의 결합 소리 마법</h5>
-                            {hint.get("phonics_guide")}
-                        </div>"""
-                        st.markdown(phonics_guide_html, unsafe_allow_html=True)
-                    else:
-                        st.info("이 단어의 파닉스 가이드를 준비하는 중입니다.")
-                    
-                    # 입으로 소리 내어 말해보기 보너스 미션
-                    st.markdown("<div style='margin-top: 25px;'></div>", unsafe_allow_html=True)
-                    st.markdown("🗣️ **큰 소리로 3번 따라 말하고 보너스 받기!**")
-                    st.caption("위의 자음/모음 결합 원리에 주의하여, 입 밖으로 단어를 크게 외친 후 보너스를 획득해 봐요!")
-                    
-                    said_bonus_key = f"said_{word.lower()}_{st.session_state.get('kids_study_date_val', '')}"
-                    if "kids_studied_bonus_words" not in st.session_state:
-                        st.session_state.kids_studied_bonus_words = []
-                        
-                    if said_bonus_key in st.session_state.kids_studied_bonus_words:
-                        st.button("✅ 말하기 완료! (+2🪙 적립됨)", disabled=True, use_container_width=True, key=f"std_btn_bonus_done_{s_idx}")
-                    else:
-                        if st.button("🗣️ 3번 크게 말하고 +2🪙 보너스 받기!", type="primary", use_container_width=True, key=f"std_btn_bonus_claim_{s_idx}"):
-                            stats = db.get_user_stats()
-                            current_coins = stats.get("total_coins", 0)
-                            stats["total_coins"] = current_coins + 2
-                            db.save_user_stats(stats)
-                            db.add_coin_history(2, f"파닉스 말하기 보너스 ({word})")
-                            
-                            bonus_list = st.session_state.kids_studied_bonus_words
-                            bonus_list.append(said_bonus_key)
-                            st.session_state.kids_studied_bonus_words = bonus_list
-                            
-                            st.success("🎉 참 잘했어요! 말하기 성공 +2 코인 적립!")
-                            play_sound("https://www.soundjay.com/misc/sounds/cash-register-purchase-01.mp3")
-                            st.balloons()
-                            time.sleep(1.2)
-                            st.rerun()
-                    
-                    # API Key 및 AI 에러 상태를 학부모에게 친절히 노출
-                    # AI 에러 상태가 있을 때만 깔끔한 경고 노출
-                    ai_err = st.session_state.get("kids_ai_error")
-                    if ai_err:
-                        st.error(f"⚠️ AI 힌트 마법 오류: {ai_err}")
-                st.markdown("<div style='margin-top: 30px;'></div>", unsafe_allow_html=True)
-                
-                st.markdown("<div style='margin-top: 30px;'></div>", unsafe_allow_html=True)
+                    st.markdown(phonics_guide_html, unsafe_allow_html=True)
+                else:
+                    st.info("이 단어의 파닉스 가이드를 준비하는 중입니다.")
+
+                # 입으로 소리 내어 말해보기 보너스 미션
+                st.markdown("🗣️ **큰 소리로 3번 따라 말하고 보너스 받기!**")
+                st.caption("위의 자음/모음 결합 원리에 주의하여, 입 밖으로 단어를 크게 외친 후 보너스를 획득해 봐요!")
+
+                said_bonus_key = f"said_{word.lower()}_{st.session_state.get('kids_study_date_val', '')}"
+                if "kids_studied_bonus_words" not in st.session_state:
+                    st.session_state.kids_studied_bonus_words = []
+
+                if said_bonus_key in st.session_state.kids_studied_bonus_words:
+                    st.button("✅ 말하기 완료! (+2🪙 적립됨)", disabled=True, use_container_width=True, key=f"std_btn_bonus_done_{s_idx}")
+                else:
+                    if st.button("🗣️ 3번 크게 말하고 +2🪙 보너스 받기!", type="primary", use_container_width=True, key=f"std_btn_bonus_claim_{s_idx}"):
+                        stats = db.get_user_stats()
+                        current_coins = stats.get("total_coins", 0)
+                        stats["total_coins"] = current_coins + 2
+                        db.save_user_stats(stats)
+                        db.add_coin_history(2, f"파닉스 말하기 보너스 ({word})")
+
+                        bonus_list = st.session_state.kids_studied_bonus_words
+                        bonus_list.append(said_bonus_key)
+                        st.session_state.kids_studied_bonus_words = bonus_list
+
+                        st.success("🎉 참 잘했어요! 말하기 성공 +2 코인 적립!")
+                        play_sound("https://www.soundjay.com/misc/sounds/cash-register-purchase-01.mp3")
+                        st.balloons()
+                        time.sleep(1.2)
+                        st.rerun()
+
+                ai_err = st.session_state.get("kids_ai_error")
+                if ai_err:
+                    st.error(f"⚠️ AI 힌트 오류: {ai_err}")
+                st.markdown("<div style='margin-top: 22px;'></div>", unsafe_allow_html=True)
                 
                 # 4. 이전/다음 제어
                 c_prev, c_space, c_next = st.columns([1.5, 2, 1.5])
