@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<style>
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css');
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{background:transparent;overflow:hidden;font-family:'Pretendard','Apple SD Gothic Neo','Malgun Gothic',sans-serif}
+#wrap{padding:2px 0 4px}
+.cam-btn{
+  display:flex;align-items:center;justify-content:center;gap:10px;
+  width:100%;min-height:56px;padding:12px 18px;border-radius:16px;
+  background:linear-gradient(135deg,#0EA5B7 0%,#2EC486 100%);
+  color:#FFFFFF;font-size:1.08rem;font-weight:900;letter-spacing:-0.2px;
+  cursor:pointer;text-align:center;
+  box-shadow:0 6px 18px rgba(14,165,183,0.28);
+  transition:transform .12s,filter .15s;
+}
+.cam-btn:hover{filter:brightness(1.04)}
+.cam-btn:active{transform:scale(0.985)}
+.status-row{
+  display:none;align-items:center;gap:12px;margin-top:10px;
+  background:#F0FAFC;border:1.5px solid #B4ECF2;border-radius:14px;padding:10px 14px;
+}
+.status-row.show{display:flex}
+.thumb{width:54px;height:70px;object-fit:cover;border-radius:9px;border:1.5px solid #CBD5E1;flex:none}
+.st-txt{font-size:0.92rem;font-weight:800;color:#0B8496;line-height:1.4}
+.sub-row{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  margin-top:6px;padding:0 4px;
+}
+.hint-txt{font-size:0.8rem;font-weight:600;color:#64748B}
+.gal-link{
+  font-size:0.82rem;font-weight:800;color:#516B7A;cursor:pointer;
+  text-decoration:underline;text-underline-offset:3px;white-space:nowrap;
+}
+.gal-link:hover{color:#0EA5B7}
+.sr-input{
+  position:absolute;width:1px;height:1px;padding:0;margin:-1px;
+  overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;opacity:0;pointer-events:none;
+}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <!-- 모바일/태블릿에서 버튼 1번 클릭으로 후면 기본 카메라 앱 즉시 실행 -->
+  <label class="cam-btn" for="camDirectInput">📸 카메라로 책 표지 바로 찍기</label>
+  <input id="camDirectInput" class="sr-input" type="file" accept="image/*" capture="environment" />
+
+  <div class="sub-row">
+    <span class="hint-txt">버튼을 누르면 기기 카메라가 바로 켜집니다 (자동 초점 · 고화질 인식)</span>
+    <label class="gal-link" for="galPickInput">🖼️ 앨범에서 선택</label>
+    <input id="galPickInput" class="sr-input" type="file" accept="image/*" />
+  </div>
+
+  <div class="status-row" id="statusRow">
+    <img id="thumbImg" class="thumb" alt="책 표지 미리보기" />
+    <div class="st-txt" id="statusTxt">📸 사진을 처리하는 중...</div>
+  </div>
+</div>
+
+<script>
+(function(){
+  let ready = false;
+  let lastH = 0;
+  let lastSentTs = 0;
+
+  function stPost(type, data){
+    window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: type }, data || {}), "*");
+  }
+  function syncH(force){
+    if(!ready) return;
+    const el = document.getElementById("wrap");
+    if(!el) return;
+    const h = Math.ceil(el.getBoundingClientRect().height + 6);
+    if(h > 40 && (force || h !== lastH)){
+      lastH = h;
+      stPost("streamlit:setFrameHeight", { height: h });
+    }
+  }
+
+  function sendPayload(imgUrl){
+    const ts = Date.now();
+    lastSentTs = ts;
+    const thumb = document.getElementById("thumbImg");
+    const txt = document.getElementById("statusTxt");
+    thumb.src = imgUrl;
+    txt.textContent = "✅ 촬영 완료! AI가 책 제목과 저자를 읽고 있어요...";
+    syncH(true);
+    stPost("streamlit:setComponentValue", {
+      value: { ts: ts, b64: imgUrl },
+      dataType: "json"
+    });
+  }
+
+  function compressAndSend(file){
+    if(!file) return;
+    const row = document.getElementById("statusRow");
+    const txt = document.getElementById("statusTxt");
+    row.classList.add("show");
+    txt.textContent = "📸 책 표지 사진을 인식 준비 중...";
+    syncH(true);
+
+    const reader = new FileReader();
+    reader.onload = function(ev){
+      const dataUrl = ev.target.result;
+      const img = new Image();
+      img.onload = function(){
+        try{
+          const MAX = 1280;
+          let w = img.naturalWidth || img.width;
+          let h = img.naturalHeight || img.height;
+          if(w > MAX || h > MAX){
+            if(w >= h){ h = Math.round(h * (MAX / w)); w = MAX; }
+            else { w = Math.round(w * (MAX / h)); h = MAX; }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+          const jpegUrl = canvas.toDataURL("image/jpeg", 0.86);
+          sendPayload(jpegUrl);
+        }catch(err){
+          sendPayload(dataUrl);
+        }
+      };
+      img.onerror = function(){
+        txt.textContent = "⚠️ 이미지를 읽지 못했습니다. 다시 촬영해 주세요.";
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function onFilePicked(e){
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if(file) compressAndSend(file);
+  }
+
+  document.getElementById("camDirectInput").addEventListener("change", onFilePicked);
+  document.getElementById("galPickInput").addEventListener("change", onFilePicked);
+
+  window.addEventListener("message", function(event){
+    if(event.data && event.data.type === "streamlit:render"){
+      const args = event.data.args || {};
+      if(lastSentTs && args.done_ts && Number(args.done_ts) === Number(lastSentTs)){
+        const txt = document.getElementById("statusTxt");
+        if(txt){
+          txt.textContent = args.done_msg || "✅ 인식 완료! 아래 검색 결과를 확인하세요.";
+        }
+      }
+      syncH(true);
+    }
+  });
+
+  if(typeof ResizeObserver !== "undefined"){
+    new ResizeObserver(function(){ syncH(false); }).observe(document.getElementById("wrap"));
+  }
+  window.addEventListener("resize", function(){ syncH(false); });
+
+  ready = true;
+  stPost("streamlit:componentReady", { apiVersion: 1 });
+  syncH(true);
+  setTimeout(function(){ syncH(true); }, 120);
+})();
+</script>
+</body>
+</html>

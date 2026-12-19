@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import html
 import os
@@ -13,6 +14,15 @@ import streamlit.components.v1 as components
 import config_manager
 import db
 import utils
+
+
+_NATIVE_CAMERA_DIR = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "components", "native_camera"
+)
+_native_camera_component = components.declare_component(
+    "ar_native_camera",
+    path=_NATIVE_CAMERA_DIR,
+)
 
 
 def _esc(val):
@@ -1898,81 +1908,75 @@ def _render_tab_book_guide():
         "**📸 카메라로 책 표지를 찍거나** 책 제목을 입력해 AR 책을 찾고, 줄거리 요약·어려운 단어 정리·**🎓 AR 시험 바로가기**를 이용할 수 있습니다."
     )
 
-    # ── 1) 최우선: 📸 카메라로 책 표지 찍어 바로 찾기 (Browse files 없이 바로 카메라 켜짐) ──
-    cam_open = bool(st.session_state.get("ar_cover_panel_open", False))
-    if not cam_open:
-        if st.button(
-            "📸 카메라로 책 표지 찍어 찾기",
-            key="ar_cover_open_primary_btn",
-            type="primary",
-            use_container_width=True,
-        ):
-            st.session_state.ar_cover_panel_open = True
-            st.rerun()
+    # ── 1) 최우선: 📸 기본 카메라 앱 즉시 실행 컴포넌트 (WebRTC 권한 오류 / Browse files 없음!) ──
+    _prev_done_ts = st.session_state.get("ar_last_native_cam_ts")
+    _prev_err = st.session_state.get("ar_cover_last_error")
+    _prev_rec = st.session_state.get("ar_cover_recognized") or {}
+    if _prev_err:
+        _done_msg = "⚠️ 인식에 실패했습니다. 아래 안내를 확인하고 다시 촬영해 주세요."
+    elif _prev_rec.get("title"):
+        _done_msg = f"✅ '{_prev_rec.get('title')}' 인식 완료! 아래 검색 결과를 확인하세요."
     else:
-        with st.container(border=True):
-            c_ph1, c_ph2 = st.columns([4.2, 1.0])
-            with c_ph1:
-                st.markdown("#### 📸 책 표지 카메라 촬영")
-                st.caption("책 표지를 비추고 촬영하면 AI가 **제목·저자**를 자동으로 읽어 바로 검색해 줍니다.")
-            with c_ph2:
-                if st.button("✖️ 카메라 닫기", key="ar_cover_panel_close", use_container_width=True):
-                    st.session_state.ar_cover_panel_open = False
+        _done_msg = "✅ 인식 완료! 아래 검색 결과를 확인하세요."
+    cam_payload = _native_camera_component(
+        done_ts=_prev_done_ts,
+        done_msg=_done_msg,
+        default=None,
+        key="ar_native_camera_widget",
+    )
+    if isinstance(cam_payload, dict) and cam_payload.get("b64"):
+        cam_ts = cam_payload.get("ts")
+        if cam_ts and cam_ts != st.session_state.get("ar_last_native_cam_ts"):
+            st.session_state.ar_last_native_cam_ts = cam_ts
+            raw_b64 = str(cam_payload.get("b64", ""))
+            if "," in raw_b64:
+                raw_b64 = raw_b64.split(",", 1)[1]
+            try:
+                img_bytes = base64.b64decode(raw_b64)
+            except Exception:
+                img_bytes = None
+            if img_bytes:
+                st.session_state.ar_cover_bytes = img_bytes
+                api_key = config_manager.get_gemini_api_key()
+                t0 = time.perf_counter()
+                with st.spinner("📸 책 표지에서 제목과 저자를 읽는 중..."):
+                    ocr_info = utils.extract_book_info_from_cover(img_bytes, api_key=api_key)
+                if ocr_info.get("error"):
+                    st.session_state.ar_cover_last_error = ocr_info["error"]
+                    st.rerun()
+                else:
+                    st.session_state.ar_cover_last_error = ""
+                    rec_title = ocr_info.get("title", "").strip()
+                    rec_author = ocr_info.get("author", "").strip()
+                    search_str = f"{rec_title} {rec_author}".strip() if rec_title else ocr_info.get("series", "").strip()
+                    with st.spinner(f"📚 '{search_str}' 도서 목록을 찾는 중..."):
+                        cands = utils.search_ar_books(
+                            search_str,
+                            max_results=200,
+                            target_title=rec_title,
+                            target_author=rec_author,
+                        )
+                        if not cands and rec_title and rec_author:
+                            cands = utils.search_ar_books(
+                                rec_title,
+                                max_results=200,
+                                target_title=rec_title,
+                                target_author=rec_author,
+                            )
+                    st.session_state.ar_cover_recognized = ocr_info
+                    st.session_state.ar_pending_book_search = search_str or rec_title
+                    st.session_state.ar_book_target_title = rec_title or search_str
+                    st.session_state.ar_book_target_author = rec_author
+                    st.session_state.ar_book_candidates = cands
+                    st.session_state.ar_book_last_query = search_str
+                    st.session_state.ar_book_search_sec = round(time.perf_counter() - t0, 2)
+                    st.session_state.ar_book_search_page = 1
+                    st.session_state.ar_book_subfilter_pending = ""
+                    st.session_state.ar_pending_book_toast = f"📸 표지 인식 완료! '{rec_title}' ({rec_author or '저자 미상'})"
                     st.rerun()
 
-            cam_cover = st.camera_input(
-                "📸 책 표지를 비추고 촬영 버튼을 누르세요",
-                key="ar_cover_camera_input",
-            )
-
-            if cam_cover is not None:
-                img_bytes = cam_cover.getvalue()
-                img_sig = hashlib.md5(img_bytes).hexdigest()
-                col_pv, col_go_ocr = st.columns([1.2, 3.8])
-                with col_pv:
-                    st.image(img_bytes, width=110)
-                with col_go_ocr:
-                    auto_trigger = (st.session_state.get("ar_last_cover_sig") != img_sig)
-                    manual_retry = st.button("🔍 표지 다시 인식해서 책 찾기", key="ar_cover_retry_btn", type="primary")
-                    if auto_trigger or manual_retry:
-                        st.session_state.ar_last_cover_sig = img_sig
-                        api_key = config_manager.get_gemini_api_key()
-                        t0 = time.perf_counter()
-                        with st.spinner("📸 책 표지에서 제목과 저자를 읽는 중..."):
-                            ocr_info = utils.extract_book_info_from_cover(img_bytes, api_key=api_key)
-                        if ocr_info.get("error"):
-                            st.error(f"❌ {ocr_info['error']}")
-                        else:
-                            rec_title = ocr_info.get("title", "").strip()
-                            rec_author = ocr_info.get("author", "").strip()
-                            search_str = f"{rec_title} {rec_author}".strip() if rec_title else ocr_info.get("series", "").strip()
-                            with st.spinner(f"📚 '{search_str}' 도서 목록을 찾는 중..."):
-                                cands = utils.search_ar_books(
-                                    search_str,
-                                    max_results=200,
-                                    target_title=rec_title,
-                                    target_author=rec_author,
-                                )
-                                if not cands and rec_title and rec_author:
-                                    cands = utils.search_ar_books(
-                                        rec_title,
-                                        max_results=200,
-                                        target_title=rec_title,
-                                        target_author=rec_author,
-                                    )
-                            st.session_state.ar_cover_recognized = ocr_info
-                            st.session_state.ar_cover_bytes = img_bytes
-                            st.session_state.ar_cover_panel_open = False
-                            st.session_state.ar_pending_book_search = search_str or rec_title
-                            st.session_state.ar_book_target_title = rec_title or search_str
-                            st.session_state.ar_book_target_author = rec_author
-                            st.session_state.ar_book_candidates = cands
-                            st.session_state.ar_book_last_query = search_str
-                            st.session_state.ar_book_search_sec = round(time.perf_counter() - t0, 2)
-                            st.session_state.ar_book_search_page = 1
-                            st.session_state.ar_book_subfilter_pending = ""
-                            st.session_state.ar_pending_book_toast = f"📸 표지 인식 완료! '{rec_title}' ({rec_author or '저자 미상'})"
-                            st.rerun()
+    if st.session_state.get("ar_cover_last_error"):
+        st.error(f"❌ {st.session_state.ar_cover_last_error}")
 
     # ── 2) 책 제목(저자 포함)으로 직접 검색 폼 ──
     with st.form("ar_book_search_form", clear_on_submit=False):
