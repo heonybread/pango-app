@@ -1895,63 +1895,38 @@ def _render_tab_book_guide():
 
     st.caption(
         f"단어 저장 날짜: **📅 {date_str}** · "
-        "책 제목(저자 포함 가능) 입력 또는 **📸 표지 사진 촬영/업로드**로 책을 찾고, 줄거리 요약·어려운 단어 정리·**🎓 AR 시험 바로가기**를 이용할 수 있습니다."
+        "**📸 카메라로 책 표지를 찍거나** 책 제목을 입력해 AR 책을 찾고, 줄거리 요약·어려운 단어 정리·**🎓 AR 시험 바로가기**를 이용할 수 있습니다."
     )
 
-    # ── 1) 통합 책 제목(저자 포함) 검색 / 사진 찍기 / 바로 시작 폼 ──
-    with st.form("ar_book_search_form", clear_on_submit=False):
-        book_query = st.text_input(
-            "AR 영어 원서 제목 (저자 함께 입력 가능)",
-            placeholder="예: I Can Hear the Sun, The Wolf Who Cried Boy Bob Hartman",
-            key="ar_book_search_input",
-        )
-
-        b_col1, b_col2, b_col3 = st.columns([1.3, 1.3, 1.4])
-        with b_col1:
-            search_clicked = st.form_submit_button("🔎 책 검색하기", type="primary", use_container_width=True)
-        with b_col2:
-            cam_btn_label = "✖️ 카메라 닫기" if st.session_state.get("ar_cover_panel_open") else "📸 사진 찍어 찾기"
-            photo_clicked = st.form_submit_button(cam_btn_label, use_container_width=True)
-        with b_col3:
-            quick_start_clicked = st.form_submit_button("📘 바로 단어 찾기 →", use_container_width=True)
-
-    if photo_clicked:
-        st.session_state.ar_cover_panel_open = not st.session_state.get("ar_cover_panel_open", False)
-        st.rerun()
-
-    if quick_start_clicked:
-        q_clean = book_query.strip()
-        if not q_clean:
-            st.warning("먼저 AR 책 제목을 입력해 주세요.")
-        else:
-            _select_active_book(q_clean, author="", date_str=date_str, go_to_study=True)
+    # ── 1) 최우선: 📸 카메라로 책 표지 찍어 바로 찾기 (Browse files 없이 바로 카메라 켜짐) ──
+    cam_open = bool(st.session_state.get("ar_cover_panel_open", False))
+    if not cam_open:
+        if st.button(
+            "📸 카메라로 책 표지 찍어 찾기",
+            key="ar_cover_open_primary_btn",
+            type="primary",
+            use_container_width=True,
+        ):
+            st.session_state.ar_cover_panel_open = True
             st.rerun()
-
-    # ── 2) 📸 사진 찍어 찾기 패널 (버튼 클릭 시 바로 카메라 열림) ──
-    if st.session_state.get("ar_cover_panel_open", False):
+    else:
         with st.container(border=True):
             c_ph1, c_ph2 = st.columns([4.2, 1.0])
             with c_ph1:
-                st.markdown("#### 📸 책 표지 사진 찍어 바로 찾기")
-                st.caption("카메라로 책 표지를 찍거나 앨범에서 사진을 고르면 AI가 **제목·저자**를 자동으로 읽어 바로 검색해 줍니다.")
+                st.markdown("#### 📸 책 표지 카메라 촬영")
+                st.caption("책 표지를 비추고 촬영하면 AI가 **제목·저자**를 자동으로 읽어 바로 검색해 줍니다.")
             with c_ph2:
-                if st.button("✖️ 닫기", key="ar_cover_panel_close", use_container_width=True):
+                if st.button("✖️ 카메라 닫기", key="ar_cover_panel_close", use_container_width=True):
                     st.session_state.ar_cover_panel_open = False
                     st.rerun()
 
-            col_cam, col_up = st.columns([1.3, 1.0])
-            with col_cam:
-                cam_cover = st.camera_input("📸 책 표지 바로 촬영", key="ar_cover_camera_input")
-            with col_up:
-                uploaded_cover = st.file_uploader(
-                    "🖼️ 또는 앨범에서 사진 선택",
-                    type=["png", "jpg", "jpeg", "webp"],
-                    key="ar_cover_file_uploader",
-                )
+            cam_cover = st.camera_input(
+                "📸 책 표지를 비추고 촬영 버튼을 누르세요",
+                key="ar_cover_camera_input",
+            )
 
-            cover_file = cam_cover if cam_cover is not None else uploaded_cover
-            if cover_file is not None:
-                img_bytes = cover_file.getvalue()
+            if cam_cover is not None:
+                img_bytes = cam_cover.getvalue()
                 img_sig = hashlib.md5(img_bytes).hexdigest()
                 col_pv, col_go_ocr = st.columns([1.2, 3.8])
                 with col_pv:
@@ -1998,6 +1973,28 @@ def _render_tab_book_guide():
                             st.session_state.ar_book_subfilter_pending = ""
                             st.session_state.ar_pending_book_toast = f"📸 표지 인식 완료! '{rec_title}' ({rec_author or '저자 미상'})"
                             st.rerun()
+
+    # ── 2) 책 제목(저자 포함)으로 직접 검색 폼 ──
+    with st.form("ar_book_search_form", clear_on_submit=False):
+        book_query = st.text_input(
+            "또는 AR 영어 원서 제목으로 직접 검색 (저자 함께 입력 가능)",
+            placeholder="예: I Can Hear the Sun, The Wolf Who Cried Boy Bob Hartman",
+            key="ar_book_search_input",
+        )
+
+        b_col1, b_col2 = st.columns([1.4, 1.4])
+        with b_col1:
+            search_clicked = st.form_submit_button("🔎 책 제목으로 검색", use_container_width=True)
+        with b_col2:
+            quick_start_clicked = st.form_submit_button("📘 바로 단어 찾기 →", use_container_width=True)
+
+    if quick_start_clicked:
+        q_clean = book_query.strip()
+        if not q_clean:
+            st.warning("먼저 AR 책 제목을 입력해 주세요.")
+        else:
+            _select_active_book(q_clean, author="", date_str=date_str, go_to_study=True)
+            st.rerun()
 
     # 방금 표지 인식으로 찾은 경우 인식 결과 배너 표시
     rec_info = st.session_state.get("ar_cover_recognized")
@@ -2949,7 +2946,7 @@ def _render_step_select_book():
         st.session_state.ar_select_sub = "free_reader"
 
     sub_items = [
-        ("search", "🔎 책 검색 · 표지 찍기"),
+        ("search", "📸 표지 찍기 · 책 검색"),
         ("recent", "📚 최근 읽은 책 이어 읽기"),
         ("free_reader", "📖 무료 원서 읽기"),
     ]
